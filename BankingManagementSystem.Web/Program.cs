@@ -51,15 +51,26 @@ if (runningInContainer)
     }
 }
 
-// Seed initial database and demo users
-try
+// Seed initial database and demo users (with brief startup retries inside containers for remote/serverless SQL wakeup)
+var maxSeedAttempts = runningInContainer ? 3 : 1;
+for (var attempt = 1; attempt <= maxSeedAttempts; attempt++)
 {
-    await DbInitializer.SeedAsync(app.Services);
-}
-catch (Exception ex)
-{
-    var logger = app.Services.GetRequiredService<ILogger<Program>>();
-    logger.LogError(ex, "An error occurred while seeding the database.");
+    try
+    {
+        await DbInitializer.SeedAsync(app.Services);
+        break;
+    }
+    catch (Exception ex) when (attempt < maxSeedAttempts)
+    {
+        var logger = app.Services.GetRequiredService<ILogger<Program>>();
+        logger.LogWarning(ex, "Database initialization attempt {Attempt}/{MaxAttempts} failed; retrying in 5s.", attempt, maxSeedAttempts);
+        await Task.Delay(TimeSpan.FromSeconds(5));
+    }
+    catch (Exception ex)
+    {
+        var logger = app.Services.GetRequiredService<ILogger<Program>>();
+        logger.LogError(ex, "An error occurred while seeding the database.");
+    }
 }
 
 // Configure the HTTP request pipeline.
